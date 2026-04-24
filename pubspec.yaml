@@ -1,0 +1,67 @@
+name: dairy_pos
+description: Offline-first Dairy POS with Bluetooth printing
+
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # State management
+  flutter_riverpod: ^2.5.1
+  riverpod_annotation: ^2.3.5
+
+  # Local database
+  sqflite: ^2.3.2
+  path: ^1.9.0
+
+  # Image caching
+  cached_network_image: ^3.3.1
+
+  # Image picker (admin side)
+  image_picker: ^1.1.2
+
+  # Bluetooth printing
+  flutter_bluetooth_serial:
+    git:
+      url: https://github.com/edufolly/flutter_bluetooth_serial
+      ref: master
+  esc_pos_utils_plus: ^2.0.1
+
+  # Decimal-safe calculations
+  decimal: ^2.3.3
+
+  # Local storage (settings like printer)
+  shared_preferences: ^2.2.3
+
+  # Runtime permissions (Android 12+ Bluetooth)
+  permission_handler: ^11.3.1
+
+  # Unique IDs
+  uuid: ^4.4.0
+
+  # Date formatting
+  intl: ^0.19.0
+  sqflite_common_ffi_web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^3.0.0
+
+  build_runner: ^2.4.9
+  riverpod_generator: ^2.4.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/placeholder.png
+    - assets/images/products/
