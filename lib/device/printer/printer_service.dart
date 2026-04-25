@@ -12,7 +12,7 @@ import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
 import 'package:intl/intl.dart';
-import 'package:usb_serial/usb_serial.dart';
+import 'usb_printer_channel.dart';
 
 import '../../core/constants.dart';
 import '../../domain/entities/entities.dart';
@@ -46,7 +46,7 @@ class ReceiptBuilder {
     final profile = await CapabilityProfile.load();
     final gen     = Generator(PaperSize.mm58, profile);
     final bytes   = <int>[];
-    final dateStr = DateFormat('dd MMM yyyy  hh:mm a').format(order.createdAt);
+    final dateStr = DateFormat('dd/MM/yy hh:mm a').format(order.createdAt);
 
     // ── Header ──────────────────────────────────────────────
     bytes.addAll(gen.text(
@@ -71,55 +71,52 @@ class ReceiptBuilder {
     bytes.addAll(gen.hr());
 
     // ── Order meta ──────────────────────────────────────────
-    bytes.addAll(gen.text('Order #${order.id}',
-        styles: const PosStyles(align: PosAlign.center)));
-    bytes.addAll(gen.text(dateStr,
-        styles: const PosStyles(align: PosAlign.center)));
+    bytes.addAll(gen.row([
+      PosColumn(text: 'Order #${order.id}', width: 6, styles: const PosStyles(bold: true)),
+      PosColumn(text: dateStr, width: 6, styles: const PosStyles(align: PosAlign.right)),
+    ]));
     bytes.addAll(gen.text('Payment: ${order.paymentMode}',
-        styles: const PosStyles(align: PosAlign.center)));
+        styles: const PosStyles(align: PosAlign.center, bold: true)));
 
     // ── Customer ────────────────────────────────────────────
     final name   = (customerName  ?? '').trim();
     final mobile = (customerMobile ?? '').trim();
-    if (name.isNotEmpty || mobile.isNotEmpty) {
-      final line = name.isNotEmpty && mobile.isNotEmpty
-          ? 'Customer: $name ($mobile)'
-          : name.isNotEmpty ? 'Customer: $name' : 'Mobile: $mobile';
-      bytes.addAll(gen.text(line, styles: const PosStyles(align: PosAlign.center)));
+    if (name.isNotEmpty) {
+      bytes.addAll(gen.text('Customer: $name',
+          styles: const PosStyles(align: PosAlign.center)));
     }
-
-    // ── Tendered / Change / Due ─────────────────────────────
-    final t = tenderedAmount ?? Decimal.zero;
-    final c = changeAmount   ?? Decimal.zero;
-    final d = dueAmount      ?? Decimal.zero;
-    if (t > Decimal.zero || c > Decimal.zero || d > Decimal.zero) {
-      bytes.addAll(gen.text('Tendered: Rs.${t.toStringAsFixed(2)}',
+    if (mobile.isNotEmpty) {
+      bytes.addAll(gen.text('Mobile: $mobile',
           styles: const PosStyles(align: PosAlign.center)));
-      if (c > Decimal.zero) bytes.addAll(gen.text('Change: Rs.${c.toStringAsFixed(2)}',
-          styles: const PosStyles(align: PosAlign.center)));
-      if (d > Decimal.zero) bytes.addAll(gen.text('Due: Rs.${d.toStringAsFixed(2)}',
-          styles: const PosStyles(align: PosAlign.center, bold: true)));
     }
 
     bytes.addAll(gen.hr());
 
     // ── Column headers ──────────────────────────────────────
     bytes.addAll(gen.row([
-      PosColumn(text: 'Item',  width: 6, styles: const PosStyles(bold: true)),
-      PosColumn(text: 'Qty',   width: 2, styles: const PosStyles(bold: true, align: PosAlign.right)),
-      PosColumn(text: 'Price', width: 2, styles: const PosStyles(bold: true, align: PosAlign.right)),
-      PosColumn(text: 'Total', width: 2, styles: const PosStyles(bold: true, align: PosAlign.right)),
+      PosColumn(text: 'Item', width: 4, styles: const PosStyles(bold: true)),
+      PosColumn(text: 'Qty', width: 2, styles: const PosStyles(bold: true, align: PosAlign.center)),
+      PosColumn(text: 'Price', width: 3, styles: const PosStyles(bold: true, align: PosAlign.center)),
+      PosColumn(text: 'Total', width: 3, styles: const PosStyles(bold: true, align: PosAlign.right)),
     ]));
     bytes.addAll(gen.hr(ch: '-'));
 
-    // ── Items ───────────────────────────────────────────────
+    // ── Items (2-row format) ────────────────────────────────
     for (final item in order.items) {
-      bytes.addAll(gen.text(_trunc(item.productName, 24)));
+      final itemName = _cleanText(item.productName);
+      final qty = _fmtQty(item.qty);
+      final price = item.unitPrice.toStringAsFixed(2);
+      final total = item.lineTotal.toStringAsFixed(2);
+      
+      // Row 1: Full product name
+      bytes.addAll(gen.text(itemName));
+      
+      // Row 2: Qty, Price, Total in separate columns
       bytes.addAll(gen.row([
-        PosColumn(text: '',                                width: 6),
-        PosColumn(text: _fmtQty(item.qty),                width: 2, styles: const PosStyles(align: PosAlign.right)),
-        PosColumn(text: item.unitPrice.toStringAsFixed(0), width: 2, styles: const PosStyles(align: PosAlign.right)),
-        PosColumn(text: item.lineTotal.toStringAsFixed(2), width: 2, styles: const PosStyles(align: PosAlign.right)),
+        PosColumn(text: '', width: 4),
+        PosColumn(text: qty, width: 2, styles: const PosStyles(align: PosAlign.center)),
+        PosColumn(text: price, width: 3, styles: const PosStyles(align: PosAlign.center)),
+        PosColumn(text: total, width: 3, styles: const PosStyles(align: PosAlign.right)),
       ]));
     }
 
@@ -127,21 +124,21 @@ class ReceiptBuilder {
 
     // ── Totals ──────────────────────────────────────────────
     bytes.addAll(gen.row([
-      PosColumn(text: 'Subtotal', width: 8),
-      PosColumn(text: 'Rs.${order.subtotal.toStringAsFixed(2)}', width: 4,
+      PosColumn(text: 'Subtotal', width: 6),
+      PosColumn(text: 'Rs.${order.subtotal.toStringAsFixed(2)}', width: 6,
           styles: const PosStyles(align: PosAlign.right)),
     ]));
     if (order.discountTotal > Decimal.zero) {
       bytes.addAll(gen.row([
-        PosColumn(text: 'Discount', width: 8),
-        PosColumn(text: '-Rs.${order.discountTotal.toStringAsFixed(2)}', width: 4,
+        PosColumn(text: 'Discount', width: 6),
+        PosColumn(text: '-Rs.${order.discountTotal.toStringAsFixed(2)}', width: 6,
             styles: const PosStyles(align: PosAlign.right)),
       ]));
     }
     if (order.taxAmount > Decimal.zero) {
       bytes.addAll(gen.row([
-        PosColumn(text: 'Tax', width: 8),
-        PosColumn(text: 'Rs.${order.taxAmount.toStringAsFixed(2)}', width: 4,
+        PosColumn(text: 'Tax', width: 6),
+        PosColumn(text: 'Rs.${order.taxAmount.toStringAsFixed(2)}', width: 6,
             styles: const PosStyles(align: PosAlign.right)),
       ]));
     }
@@ -153,8 +150,36 @@ class ReceiptBuilder {
           styles: const PosStyles(bold: true, align: PosAlign.right,
               height: PosTextSize.size2, width: PosTextSize.size1)),
     ]));
+    
+    // ── Tendered / Change / Due ─────────────────────────────
+    final t = tenderedAmount ?? Decimal.zero;
+    final c = changeAmount   ?? Decimal.zero;
+    final d = dueAmount      ?? Decimal.zero;
+    if (t > Decimal.zero) {
+      bytes.addAll(gen.hr(ch: '-'));
+      bytes.addAll(gen.row([
+        PosColumn(text: 'Tendered', width: 6),
+        PosColumn(text: 'Rs.${t.toStringAsFixed(2)}', width: 6,
+            styles: const PosStyles(align: PosAlign.right)),
+      ]));
+      if (c > Decimal.zero) {
+        bytes.addAll(gen.row([
+          PosColumn(text: 'Change', width: 6, styles: const PosStyles(bold: true)),
+          PosColumn(text: 'Rs.${c.toStringAsFixed(2)}', width: 6,
+              styles: const PosStyles(align: PosAlign.right, bold: true)),
+        ]));
+      }
+      if (d > Decimal.zero) {
+        bytes.addAll(gen.row([
+          PosColumn(text: 'Due', width: 6, styles: const PosStyles(bold: true)),
+          PosColumn(text: 'Rs.${d.toStringAsFixed(2)}', width: 6,
+              styles: const PosStyles(align: PosAlign.right, bold: true)),
+        ]));
+      }
+    }
+    
     bytes.addAll(gen.hr());
-    bytes.addAll(gen.text('Thank you!',
+    bytes.addAll(gen.text('Thank you for your business!',
         styles: const PosStyles(align: PosAlign.center, bold: true)));
     bytes.addAll(gen.text('Visit again',
         styles: const PosStyles(align: PosAlign.center)));
@@ -163,8 +188,29 @@ class ReceiptBuilder {
     return bytes;
   }
 
-  static String _trunc(String s, int max) =>
-      s.length > max ? '${s.substring(0, max - 1)}…' : s;
+  static String _cleanText(String s) {
+    // Remove non-ASCII characters that thermal printers can't handle
+    return s.replaceAll(RegExp(r'[^\x20-\x7E]'), '');
+  }
+
+  static List<String> _wrapText(String text, int maxWidth) {
+    final words = text.split(' ');
+    final lines = <String>[];
+    String currentLine = '';
+    
+    for (final word in words) {
+      if (currentLine.isEmpty) {
+        currentLine = word;
+      } else if ((currentLine.length + 1 + word.length) <= maxWidth) {
+        currentLine += ' $word';
+      } else {
+        lines.add(currentLine);
+        currentLine = word;
+      }
+    }
+    if (currentLine.isNotEmpty) lines.add(currentLine);
+    return lines;
+  }
 
   static String _fmtQty(dynamic qty) {
     final d = qty.toString();
@@ -256,36 +302,39 @@ class UsbPrinterService {
   UsbPrinterService._();
   static final UsbPrinterService instance = UsbPrinterService._();
 
-  UsbPort?   _port;
-  UsbDevice? _connectedDevice;
+  UsbDeviceInfo? _connectedDevice;
 
-  bool get isConnected => _port != null && _connectedDevice != null;
-  UsbDevice? get connectedDevice => _connectedDevice;
+  bool get isConnected => _connectedDevice != null;
+  UsbDeviceInfo? get connectedDevice => _connectedDevice;
 
-  Future<List<UsbDevice>> getDevices() async {
+  Future<List<UsbDeviceInfo>> getDevices() async {
     if (kIsWeb) return [];
-    try { return await UsbSerial.listDevices(); } catch (_) { return []; }
+    try { return await UsbPrinterChannel.listDevices(); } catch (_) { return []; }
   }
 
-  Future<void> connect(UsbDevice device) async {
+  Future<void> connect(UsbDeviceInfo device) async {
     if (kIsWeb) throw UnsupportedError('USB not supported on web');
     await disconnect();
-    final port = await device.create();
-    if (port == null) throw Exception('Could not create USB port');
-    final opened = await port.open();
-    if (!opened) throw Exception('Failed to open USB port');
-    await port.setDTR(true);
-    await port.setRTS(true);
-    await port.setPortParameters(
-      9600, UsbPort.DATABITS_8, UsbPort.STOPBITS_1, UsbPort.PARITY_NONE,
-    );
-    _port = port;
-    _connectedDevice = device;
+    
+    // Request permission (shows Android permission dialog)
+    final hasPermission = await UsbPrinterChannel.requestPermission(device.deviceId);
+    if (!hasPermission) {
+      throw Exception('USB permission denied by user');
+    }
+    
+    // Connect to device
+    try {
+      await UsbPrinterChannel.connect(device.deviceId);
+      _connectedDevice = device;
+    } catch (e) {
+      throw Exception('Failed to connect USB printer: $e');
+    }
   }
 
   Future<void> disconnect() async {
-    await _port?.close();
-    _port = null;
+    try {
+      await UsbPrinterChannel.disconnect();
+    } catch (_) {}
     _connectedDevice = null;
   }
 
@@ -297,12 +346,12 @@ class UsbPrinterService {
     Decimal? changeAmount,
     Decimal? dueAmount,
   }) async {
-    if (_port == null) return const PrintResult.fail('USB printer not connected');
+    if (_connectedDevice == null) return const PrintResult.fail('USB printer not connected');
     try {
       final bytes = await ReceiptBuilder.buildReceipt(order,
           customerName: customerName, customerMobile: customerMobile,
           tenderedAmount: tenderedAmount, changeAmount: changeAmount, dueAmount: dueAmount);
-      await _port!.write(Uint8List.fromList(bytes));
+      await UsbPrinterChannel.write(Uint8List.fromList(bytes));
       return const PrintResult.ok();
     } catch (e) {
       return PrintResult.fail('USB print error: $e');

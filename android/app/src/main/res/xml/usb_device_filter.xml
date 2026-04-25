@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Save this as: android/app/src/main/res/xml/usb_device_filter.xml -->
-<!-- This tells Android to auto-recognize your YiDa YD583 printer -->
 <resources>
-    <usb-device vendor-id="2501" product-id="22670" />
+    <!-- RPD588 printer - update with actual VID/PID from your device -->
+    <!-- Common RPD588 IDs: VID=1659 PID=8965 or check with lsusb -->
+    <usb-device vendor-id="1659" product-id="8965" />
+    
+    <!-- Fallback: Accept any USB printer class device -->
     <usb-device class="7" />
 </resources>

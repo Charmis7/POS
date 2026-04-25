@@ -17,9 +17,12 @@ Future<void> main() async {
     sql.databaseFactoryOrNull = databaseFactoryFfiWeb;
   }
 
+  // Allow both landscape and portrait orientations
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
   ]);
 
   await DatabaseHelper.instance.database;
@@ -36,7 +39,7 @@ class DairyPOSApp extends StatelessWidget {
       title: 'Dairy POS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: POSScreen(), // ❌ no const (important fix)
+      home: POSScreen(),
     );
   }
 }

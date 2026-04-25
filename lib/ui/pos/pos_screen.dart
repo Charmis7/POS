@@ -43,9 +43,10 @@ class _POSScreenState extends ConsumerState<POSScreen> {
         Expanded(
           child: LayoutBuilder(builder: (ctx, constraints) {
             final maxW = constraints.maxWidth;
-            double cartW = 340;
-            double catW  = 130;
-            if (maxW < 900) { cartW = 280; catW = 110; }
+            double cartW = 420;
+            double catW  = 140;
+            if (maxW < 1100) { cartW = 360; catW = 120; }
+            if (maxW < 900) { cartW = 300; catW = 110; }
             return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _CartPanel(width: cartW),
               _CategorySidebar(width: catW),
@@ -227,27 +228,19 @@ class _CustomerDropdownState extends ConsumerState<_CustomerDropdown> {
 
   final _nameCtrl   = TextEditingController();
   final _mobileCtrl = TextEditingController();
-  ProviderSubscription<String>? _nameSub;
-  ProviderSubscription<String>? _mobileSub;
 
   @override
   void initState() {
     super.initState();
-    _nameCtrl.text   = ref.read(customerNameProvider);
-    _mobileCtrl.text = ref.read(customerMobileProvider);
-    _nameSub = ref.listenManual<String>(customerNameProvider, (_, v) {
-      if (!mounted || _nameCtrl.text == v) return;
-      _nameCtrl.text = v;
-    });
-    _mobileSub = ref.listenManual<String>(customerMobileProvider, (_, v) {
-      if (!mounted || _mobileCtrl.text == v) return;
-      _mobileCtrl.text = v;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _nameCtrl.text   = ref.read(customerNameProvider);
+      _mobileCtrl.text = ref.read(customerMobileProvider);
     });
   }
 
   @override
   void dispose() {
-    _nameSub?.close(); _mobileSub?.close();
     _nameCtrl.dispose(); _mobileCtrl.dispose();
     _closeOverlay();
     super.dispose();
@@ -638,7 +631,9 @@ class _CartPanelState extends ConsumerState<_CartPanel> {
               height: 32,
               child: TextField(
                 controller: _searchCtrl,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) {
+                  if (mounted) setState(() {});
+                },
                 style: const TextStyle(fontSize: 12, color: Colors.white),
                 decoration: InputDecoration(
                   hintText: 'Search added items…',
@@ -646,7 +641,11 @@ class _CartPanelState extends ConsumerState<_CartPanel> {
                   prefixIcon: const Icon(Icons.search_rounded, size: 15, color: Color(0xFF64748B)),
                   suffixIcon: _searchCtrl.text.isNotEmpty
                       ? GestureDetector(
-                          onTap: () => setState(() => _searchCtrl.clear()),
+                          onTap: () {
+                            if (mounted) {
+                              setState(() => _searchCtrl.clear());
+                            }
+                          },
                           child: const Icon(Icons.close_rounded, size: 14, color: Color(0xFF64748B)))
                       : null,
                   contentPadding: EdgeInsets.zero,
@@ -1033,7 +1032,9 @@ class _ProductsAndFooterState extends ConsumerState<_ProductsAndFooter> {
                 height: 36,
                 child: TextField(
                   controller: _search,
-                  onChanged: (v) => ref.read(searchQueryProvider.notifier).state = v,
+                  onChanged: (v) {
+                    ref.read(searchQueryProvider.notifier).state = v;
+                  },
                   style: const TextStyle(fontSize: 12),
                   decoration: InputDecoration(
                     hintText: 'Search products…',
@@ -1041,7 +1042,11 @@ class _ProductsAndFooterState extends ConsumerState<_ProductsAndFooter> {
                     prefixIcon: const Icon(Icons.search_rounded, size: 16, color: AppColors.textHint),
                     suffixIcon: _search.text.isNotEmpty
                         ? GestureDetector(
-                            onTap: () { _search.clear(); ref.read(searchQueryProvider.notifier).state = ''; setState(() {}); },
+                            onTap: () {
+                              _search.clear();
+                              ref.read(searchQueryProvider.notifier).state = '';
+                              if (mounted) setState(() {});
+                            },
                             child: const Icon(Icons.close_rounded, size: 15, color: AppColors.textHint))
                         : null,
                     filled: true, fillColor: AppColors.surface,

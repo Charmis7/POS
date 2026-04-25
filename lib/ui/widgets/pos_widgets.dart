@@ -1,75 +1,69 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../core/constants.dart';
-import '../../domain/entities/entities.dart';
 import '../../state/providers.dart';
 import '../theme/app_theme.dart';
-import '../printer/printer_connect_screen.dart';
-import '../../device/printer/printer_service.dart';
 
 // ─────────────────────────────────────────────────────────────
-// PRODUCT IMAGE
+//  PRINTER STATUS CHIP (SAFE VERSION)
 // ─────────────────────────────────────────────────────────────
 
-class ProductImage extends StatelessWidget {
-  final ProductEntity product;
-  final Color accentColor;
-  final IconData icon;
-
-  const ProductImage({
-    super.key,
-    required this.product,
-    required this.accentColor,
-    required this.icon,
-  });
+class PrinterStatusChip extends ConsumerWidget {
+  const PrinterStatusChip({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final path = product.imagePath;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final printer = ref.watch(printerProvider);
 
-    Widget fallback() => Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                accentColor.withOpacity(0.2),
-                accentColor.withOpacity(0.05),
-              ],
+    // ✅ Only use what definitely exists
+    final bool isConnected = printer.isConnected;
+
+    Color color;
+    String label;
+    IconData icon;
+
+    if (isConnected) {
+      color = Colors.green;
+      label = 'Connected';
+      icon  = Icons.check_circle_rounded;
+    } else {
+      color = Colors.red;
+      label = 'Disconnected';
+      icon  = Icons.error_rounded;
+    }
+
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
             ),
           ),
-          child: Center(
-            child: Icon(icon, size: 26, color: accentColor.withOpacity(0.6)),
-          ),
-        );
-
-    if (path == null || path.isEmpty) return fallback();
-
-    if (path.startsWith('assets/')) {
-      return Image.asset(path, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback());
-    }
-
-    if (path.startsWith('/') || path.startsWith('file://')) {
-      return Image.file(File(path), fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => fallback());
-    }
-
-    return CachedNetworkImage(
-      imageUrl: path,
-      fit: BoxFit.cover,
-      placeholder: (_, __) => fallback(),
-      errorWidget: (_, __, ___) => fallback(),
+        ],
+      ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────
-// PRODUCT CARD
+//  PRODUCT CARD (SAFE VERSION)
 // ─────────────────────────────────────────────────────────────
 
 class ProductCard extends ConsumerWidget {
-  final ProductEntity product;
+  final dynamic product;
   final Color accentColor;
   final IconData categoryIcon;
 
@@ -82,162 +76,83 @@ class ProductCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cartQty = ref.read(cartProvider.notifier).quantityOf(product.id!);
-    final inCart = cartQty > 0;
-
-    return GestureDetector(
-      onTap: () => ref.read(cartProvider.notifier).addProduct(product),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        decoration: BoxDecoration(
-          color: AppColors.cardBg,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: inCart ? accentColor.withOpacity(0.6) : AppColors.border,
-          ),
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              flex: 5,
-              child: Stack(
-                children: [
-                  ProductImage(
-                    product: product,
-                    accentColor: accentColor,
-                    icon: categoryIcon,
-                  ),
-                  if (product.isWeightBased)
-                    Positioned(
-                      top: 6,
-                      left: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text('WT',
-                            style: TextStyle(color: Colors.white, fontSize: 9)),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(product.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.productName),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('₹${product.price.toStringAsFixed(0)}',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: accentColor)),
-                              Text(product.unit,
-                                  style: const TextStyle(fontSize: 9)),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: accentColor,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.add, color: Colors.white),
-                        ),
-                      ],
-                    )
-                  ],
-                ),
-              ),
-            )
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// 🖨️ THIS WAS MISSING — FIXED HERE
-// ─────────────────────────────────────────────────────────────
-
-class PrinterStatusChip extends ConsumerWidget {
-  const PrinterStatusChip({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final printer = ref.watch(printerProvider);
-
-    Color color;
-    String label;
-    IconData icon;
-
-    switch (printer.status) {
-      case PrinterStatus.connected:
-      case PrinterStatus.printing:
-        color = AppColors.success;
-        label = printer.deviceName ?? "Printer";
-        icon = Icons.print_rounded;
-        break;
-
-      case PrinterStatus.connecting:
-        color = AppColors.warning;
-        label = "Connecting...";
-        icon = Icons.bluetooth_searching;
-        break;
-
-      case PrinterStatus.error:
-        color = AppColors.danger;
-        label = "Error";
-        icon = Icons.print_disabled;
-        break;
-
-      default:
-        color = AppColors.textHint;
-        label = "No Printer";
-        icon = Icons.print_outlined;
-    }
-
+    final hasImage = product.imagePath != null && product.imagePath.isNotEmpty;
+    
     return GestureDetector(
       onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const PrinterConnectScreen()),
-        );
+        ref.read(cartProvider.notifier).addProduct(product);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.12),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.3)),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: 5),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: color)),
+            // Product image or icon
+            Container(
+              height: 80,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: accentColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: hasImage
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset(
+                        product.imagePath,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => Center(
+                          child: Icon(categoryIcon, color: accentColor, size: 28),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: Icon(categoryIcon, color: accentColor, size: 28),
+                    ),
+            ),
+
+            const SizedBox(height: 8),
+
+            // Name
+            Text(
+              product.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+
+            const Spacer(),
+
+            // Price + add
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '₹${product.price}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: accentColor,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Icon(Icons.add, size: 14, color: Colors.white),
+                )
+              ],
+            )
           ],
         ),
       ),

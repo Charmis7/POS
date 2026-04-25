@@ -12,7 +12,6 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-  usb_serial: ^0.5.1
 
   # State management
   flutter_riverpod: ^2.5.1

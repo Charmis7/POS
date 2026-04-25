@@ -5,10 +5,9 @@ import 'package:flutter_bluetooth_serial/flutter_bluetooth_serial.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:decimal/decimal.dart';
-import 'package:usb_serial/usb_serial.dart';
-
 import '../../core/constants.dart';
 import '../../device/printer/printer_service.dart';
+import '../../device/printer/usb_printer_channel.dart';
 import '../../domain/entities/entities.dart';
 import '../../state/providers.dart';
 import '../theme/app_theme.dart';
@@ -271,7 +270,7 @@ class _UsbTab extends ConsumerStatefulWidget {
 }
 
 class _UsbTabState extends ConsumerState<_UsbTab> {
-  List<UsbDevice> _devices = [];
+  List<UsbDeviceInfo> _devices = [];
   bool _loading = false;
   bool _actionLoading = false;
   String? _statusMsg;
@@ -289,12 +288,12 @@ class _UsbTabState extends ConsumerState<_UsbTab> {
     finally { setState(() => _loading = false); }
   }
 
-  Future<void> _connect(UsbDevice device) async {
+  Future<void> _connect(UsbDeviceInfo device) async {
     setState(() { _actionLoading = true; _statusMsg = null; });
     try {
       ref.read(printerProvider.notifier).setConnecting();
       await UsbPrinterService.instance.connect(device);
-      final name = device.productName ?? device.manufacturerName ?? 'USB Printer';
+      final name = device.productName.isNotEmpty ? device.productName : device.manufacturerName;
       ref.read(printerProvider.notifier).setConnectedUsb(name);
       _setStatus('Connected to $name', error: false);
     } catch (e) {
@@ -351,8 +350,8 @@ class _UsbTabState extends ConsumerState<_UsbTab> {
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (_, i) {
                       final d = _devices[i];
-                      final name = d.productName ?? d.manufacturerName ?? 'USB Device';
-                      final sub  = 'VID:${d.vid}  PID:${d.pid}';
+                      final name = d.productName.isNotEmpty ? d.productName : d.manufacturerName;
+                      final sub  = 'VID:${d.vendorId}  PID:${d.productId}';
                       final active = printer.isUsb && printer.isConnected &&
                           UsbPrinterService.instance.connectedDevice?.deviceId == d.deviceId;
                       return _DeviceTile(
