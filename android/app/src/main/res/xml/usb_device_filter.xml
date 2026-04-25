@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Save this as: android/app/src/main/res/xml/usb_device_filter.xml -->
+<!-- This tells Android to auto-recognize your YiDa YD583 printer -->
+<resources>
+    <usb-device vendor-id="2501" product-id="22670" />
+    <usb-device class="7" />
+</resources>

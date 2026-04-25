@@ -34,10 +34,6 @@ final customerRepositoryProvider = Provider<ICustomerRepository>(
 final customerNameProvider = StateProvider<String>((ref) => '');
 final customerMobileProvider = StateProvider<String>((ref) => '');
 
-/// Tendered amount entered on POS (string for easy TextField binding).
-/// Used to compute change/due and for receipt printing.
-final tenderedAmountTextProvider = StateProvider<String>((ref) => '');
-
 // ─────────────────────────────────────────────────────────────
 //  CATEGORY STATE
 // ─────────────────────────────────────────────────────────────
@@ -287,32 +283,43 @@ final checkoutProvider =
 
 enum PrinterStatus { disconnected, connecting, connected, printing, error }
 
+// Whether we connected via BT or USB
+enum PrinterConnectionType { bluetooth, usb }
+
 class PrinterState {
   final PrinterStatus status;
   final String? deviceName;
-  final String? deviceAddress;
+  final String? deviceAddress;          // BT address or USB device id
   final String? errorMessage;
+  final PrinterConnectionType connectionType;
 
   const PrinterState({
     this.status = PrinterStatus.disconnected,
     this.deviceName,
     this.deviceAddress,
     this.errorMessage,
+    this.connectionType = PrinterConnectionType.bluetooth,
   });
 
-  bool get isConnected => status == PrinterStatus.connected || status == PrinterStatus.printing;
+  bool get isConnected =>
+      status == PrinterStatus.connected || status == PrinterStatus.printing;
+
+  bool get isUsb => connectionType == PrinterConnectionType.usb;
+  bool get isBluetooth => connectionType == PrinterConnectionType.bluetooth;
 
   PrinterState copyWith({
     PrinterStatus? status,
     String? deviceName,
     String? deviceAddress,
     String? errorMessage,
+    PrinterConnectionType? connectionType,
   }) =>
       PrinterState(
         status: status ?? this.status,
         deviceName: deviceName ?? this.deviceName,
         deviceAddress: deviceAddress ?? this.deviceAddress,
         errorMessage: errorMessage ?? this.errorMessage,
+        connectionType: connectionType ?? this.connectionType,
       );
 }
 
@@ -323,12 +330,25 @@ class PrinterNotifier extends StateNotifier<PrinterState> {
     state = state.copyWith(status: PrinterStatus.connecting, errorMessage: null);
   }
 
+  // BT connection
   void setConnected(String name, String address) {
     state = state.copyWith(
       status: PrinterStatus.connected,
       deviceName: name,
       deviceAddress: address,
       errorMessage: null,
+      connectionType: PrinterConnectionType.bluetooth,
+    );
+  }
+
+  // USB connection
+  void setConnectedUsb(String name) {
+    state = state.copyWith(
+      status: PrinterStatus.connected,
+      deviceName: name,
+      deviceAddress: 'USB',
+      errorMessage: null,
+      connectionType: PrinterConnectionType.usb,
     );
   }
 

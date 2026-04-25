@@ -18,8 +18,8 @@ import '../theme/app_theme.dart';
 import '../theme/category_mapper.dart';
 import '../widgets/pos_widgets.dart';
 import '../../device/printer/printer_service.dart';
+import 'package:usb_serial/usb_serial.dart';
 import '../printer/printer_connect_screen.dart';
-import 'receipt_preview_screen.dart';
 
 class POSScreen extends ConsumerStatefulWidget {
   const POSScreen({super.key});
@@ -50,7 +50,7 @@ class _POSScreenState extends ConsumerState<POSScreen> {
       backgroundColor: AppColors.surface,
       body: Column(
         children: [
-PosTopBar(searchController: _searchController),
+          _TopBar(searchController: _searchController),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -262,56 +262,25 @@ class _CustomerFieldsState extends ConsumerState<_CustomerFields> {
       );
       return;
     }
-    final orders =
-        await ref.read(orderRepositoryProvider).getByCustomer(cust.id);
+    final orders = await ref.read(orderRepositoryProvider).getByCustomer(cust.id);
     if (!mounted) return;
-    final fmt = DateFormat('dd MMM yyyy, hh:mm a');
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-        final h = MediaQuery.of(ctx).size.height * 0.5;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Orders — ${cust.name} (${cust.mobile})',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 15),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: h,
-                  child: orders.isEmpty
-                      ? const Center(child: Text('No orders linked yet'))
-                      : ListView.separated(
-                          itemCount: orders.length,
-                          separatorBuilder: (_, __) =>
-                              const Divider(height: 1),
-                          itemBuilder: (_, i) {
-                            final o = orders[i];
-                            return ListTile(
-                              dense: true,
-                              title: Text(
-                                '#${o.id}  •  ₹${o.grandTotal.toStringAsFixed(2)}  •  ${o.paymentMode}',
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                              subtitle: Text(
-                                fmt.format(o.createdAt),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      backgroundColor: const Color(0xFF0F172A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => _OrderHistorySheet(
+        cust: cust,
+        orders: orders,
+        onReprint: (order) => _printOrder(
+          order,
+          customerName: cust.name,
+          customerMobile: cust.mobile,
+        ),
+      ),
     );
   }
 
@@ -377,9 +346,9 @@ class _CustomerFieldsState extends ConsumerState<_CustomerFields> {
 //  TOP BAR
 // ─────────────────────────────────────────────────────────────
 
-class PosTopBar extends ConsumerWidget  {
+class _TopBar extends ConsumerWidget {
   final TextEditingController searchController;
-  const PosTopBar({required this.searchController});
+  const _TopBar({required this.searchController});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -573,7 +542,35 @@ class _CartPanel extends ConsumerWidget {
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     itemCount: cart.length,
-                    itemBuilder: (_, i) => CartItemRow(cartItem: cart[i]),
+                    itemBuilder: (_, i) {
+                      final item = cart[i];
+                      return Row(
+                        children: [
+                          Expanded(child: CartItemRow(cartItem: item)),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: GestureDetector(
+                              onTap: () => ref
+                                  .read(cartProvider.notifier)
+                                  .remove(item.product.id!),
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: Colors.red.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: Colors.redAccent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
           ),
 
@@ -651,39 +648,6 @@ class _CartFooter extends ConsumerWidget {
               Text(billing.grandTotalStr, style: AppText.cartTotal),
             ],
           ),
-          const SizedBox(height: 10),
-          // Receipt preview button
-          GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ReceiptPreviewScreen()),
-            ),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.06),
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: Colors.white.withOpacity(0.12)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(Icons.receipt_outlined, size: 14, color: Color(0xFF94A3B8)),
-                  SizedBox(width: 6),
-                  Text(
-                    'Preview Receipt',
-                    style: TextStyle(
-                      color: Color(0xFF94A3B8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
           // Payment buttons
           Row(
             children: [
@@ -912,21 +876,19 @@ class _ProductGrid extends ConsumerWidget {
                     IconData cardIcon = sectionIcon;
                     if (selectedId == null) {
                       // All products: get each product's own category color
-                      
-
-if (selectedId == null && categories != null) {
-  final cat = categories.where((c) => c.id == product.categoryId).firstOrNull;
-  if (cat != null) {
-    cardColor = CategoryMapper.colorFor(cat.colorHex);
-    cardIcon  = CategoryMapper.iconFor(cat.iconKey);
-  }
-}
+                      categoriesAsync.whenData((cats) {
+                        final cat = cats.where((c) => c.id == product.categoryId).firstOrNull;
+                        if (cat != null) {
+                          cardColor = CategoryMapper.colorFor(cat.colorHex);
+                          cardIcon  = CategoryMapper.iconFor(cat.iconKey);
+                        }
+                      });
                     }
-                   return ProductCard(
-  product: product,
-  accentColor: cardColor,
-  categoryIcon: cardIcon,
-);
+                    return ProductCard(
+                      product: product,
+                      accentColor: cardColor,
+                      categoryIcon: cardIcon,
+                    );
                   },
                 );
               },
@@ -937,69 +899,293 @@ if (selectedId == null && categories != null) {
     );
   }
 }
-class _TopBar extends StatelessWidget {
-  final TextEditingController searchController;
 
-  const _TopBar({required this.searchController});
+// ─────────────────────────────────────────────────────────────
+//  ORDER HISTORY SHEET  (with reprint per order)
+// ─────────────────────────────────────────────────────────────
+
+class _OrderHistorySheet extends StatelessWidget {
+  final dynamic cust;
+  final List<OrderEntity> orders;
+  final Future<void> Function(OrderEntity) onReprint;
+
+  const _OrderHistorySheet({
+    required this.cust,
+    required this.orders,
+    required this.onReprint,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Row(
+    final fmt = DateFormat('dd MMM yyyy, hh:mm a');
+    final sheetH = MediaQuery.of(context).size.height * 0.65;
+
+    return SizedBox(
+      height: sheetH,
+      child: Column(
         children: [
-          Expanded(
-            child: TextField(
-              controller: searchController,
-              decoration: InputDecoration(
-                hintText: 'Search products...',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-              ),
+          // ── Sheet handle ────────────────────────────────
+          const SizedBox(height: 10),
+          Container(
+            width: 36, height: 4,
+            decoration: BoxDecoration(
+              color: const Color(0xFF334155),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
-          const SizedBox(width: 10),
-          IconButton(
-            icon: const Icon(Icons.history),
-            onPressed: () {
-              // TODO: open history
-            },
+          const SizedBox(height: 14),
+
+          // ── Header ──────────────────────────────────────
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Container(
+                  width: 40, height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.history_rounded,
+                      color: AppColors.primary, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        cust.name.isNotEmpty ? cust.name : 'Customer',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      Text(
+                        cust.mobile,
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${orders.length} order${orders.length == 1 ? '' : 's'}',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+          const Divider(color: Color(0xFF1E293B), height: 1),
+
+          // ── Order list ──────────────────────────────────
+          Expanded(
+            child: orders.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No orders yet',
+                      style: TextStyle(color: Color(0xFF64748B)),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    itemCount: orders.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    itemBuilder: (_, i) {
+                      final o = orders[i];
+                      return _OrderHistoryTile(
+                        order: o,
+                        dateStr: fmt.format(o.createdAt),
+                        onReprint: () async {
+                          Navigator.pop(context);
+                          await onReprint(o);
+                        },
+                      );
+                    },
+                  ),
           ),
         ],
       ),
     );
   }
 }
-class _TopBar extends StatelessWidget {
-  final TextEditingController searchController;
 
-  const _TopBar({required this.searchController});
+class _OrderHistoryTile extends StatefulWidget {
+  final OrderEntity order;
+  final String dateStr;
+  final VoidCallback onReprint;
+
+  const _OrderHistoryTile({
+    required this.order,
+    required this.dateStr,
+    required this.onReprint,
+  });
+
+  @override
+  State<_OrderHistoryTile> createState() => _OrderHistoryTileState();
+}
+
+class _OrderHistoryTileState extends State<_OrderHistoryTile> {
+  bool _printing = false;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(12),
+    final o = widget.order;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF334155)),
+      ),
       child: Row(
         children: [
+          // Order icon
+          Container(
+            width: 38, height: 38,
+            decoration: BoxDecoration(
+              color: const Color(0xFF334155),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.receipt_long_rounded,
+                size: 18, color: Color(0xFF94A3B8)),
+          ),
+          const SizedBox(width: 12),
+
+          // Order info
           Expanded(
-            child: TextField(
-              controller: searchController,
-              decoration: InputDecoration(
-                hintText: 'Search products...',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Order #${o.id}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: _modeColor(o.paymentMode).withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        o.paymentMode,
+                        style: TextStyle(
+                          color: _modeColor(o.paymentMode),
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  widget.dateStr,
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 10),
-          IconButton(
-            icon: const Icon(Icons.history),
-            onPressed: () {
-              // TODO: open history
-            },
+
+          // Amount
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '₹${o.grandTotal.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  color: AppColors.cartTotalGreen,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              // Reprint button
+              GestureDetector(
+                onTap: _printing ? null : () async {
+                  setState(() => _printing = true);
+                  widget.onReprint();
+                  await Future.delayed(const Duration(seconds: 1));
+                  if (mounted) setState(() => _printing = false);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: _printing
+                        ? AppColors.primary.withOpacity(0.3)
+                        : AppColors.primary.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: AppColors.primary.withOpacity(0.35),
+                    ),
+                  ),
+                  child: _printing
+                      ? const SizedBox(
+                          width: 12, height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.5,
+                            color: AppColors.primary,
+                          ),
+                        )
+                      : const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.print_rounded,
+                                size: 12, color: AppColors.primary),
+                            SizedBox(width: 4),
+                            Text(
+                              'Reprint',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+
+  Color _modeColor(String mode) {
+    switch (mode) {
+      case 'CASH': return AppColors.cashGreen;
+      case 'CARD': return AppColors.cardBlue;
+      case 'UPI':  return AppColors.upiPurple;
+      default:     return AppColors.textSecondary;
+    }
   }
 }
