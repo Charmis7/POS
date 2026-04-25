@@ -7,8 +7,6 @@ plugins {
 
 android {
     namespace = "com.example.pos"
-    // Required for some plugins (e.g. flutter_bluetooth_serial) that reference
-    // newer Android attributes like android:attr/lStar.
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
@@ -22,10 +20,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.pos"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
@@ -34,8 +29,6 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -45,9 +38,14 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.core:core-ktx:1.13.1")
+}
+
 configurations.all {
     resolutionStrategy {
-        force("androidx.core:core:1.9.0")
-        force("androidx.core:core-ktx:1.9.0")
+        force("androidx.core:core:1.13.1")
+        force("androidx.core:core-ktx:1.13.1")
     }
 }

@@ -5,6 +5,17 @@ allprojects {
     }
 }
 
+// Force androidx.core 1.13.1 across ALL subprojects (including Flutter plugins)
+// to fix: NoSuchMethodError setStylusHandwritingEnabled on Android 13/14 MIUI tablets
+subprojects {
+    configurations.all {
+        resolutionStrategy {
+            force("androidx.core:core:1.13.1")
+            force("androidx.core:core-ktx:1.13.1")
+        }
+    }
+}
+
 // AGP 8+ requires a namespace for every Android module.
 // Some older plugins (e.g. flutter_bluetooth_serial) don't define it.
 // This injects a namespace for such modules without editing pub-cache.
@@ -14,9 +25,6 @@ subprojects {
         if (hasAndroidLibrary) {
             val androidExt = extensions.findByName("android")
             if (androidExt is com.android.build.gradle.LibraryExtension) {
-                // Force all Android libraries to compile with the same SDK as the app.
-                // Some older plugins set an outdated compileSdk and then fail with
-                // "android:attr/lStar not found" during resource linking.
                 androidExt.compileSdk = 36
                 if (androidExt.namespace.isNullOrBlank()) {
                     androidExt.namespace = when (project.name) {
